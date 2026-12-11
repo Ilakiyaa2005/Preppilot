@@ -59,9 +59,7 @@ async function api(url, options = {}) {
     throw new Error(err.detail || "Request failed");
   }
   const ct = res.headers.get("content-type") || "";
-  if (ct.includes("application/json")) {
-    return res.json();
-  }
+  if (ct.includes("application/json")) return res.json();
   return res.text();
 }
 
@@ -78,7 +76,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3200);
+  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3000);
 }
 
 function useLiveAi() {
@@ -94,14 +92,10 @@ function appendMessage(role, htmlContent) {
   const box = document.getElementById("chatMessages");
   const row = document.createElement("div");
   row.className = `chat-row ${role}`;
-  if (role === "coach") {
-    row.innerHTML = `
-      <div class="coach-avatar" aria-hidden="true">PP</div>
-      <div class="chat-bubble">${htmlContent}</div>
-    `;
-  } else {
-    row.innerHTML = `<div class="chat-bubble">${htmlContent}</div>`;
-  }
+  row.innerHTML =
+    role === "coach"
+      ? `<div class="coach-avatar" aria-hidden="true">PP</div><div class="chat-bubble">${htmlContent}</div>`
+      : `<div class="chat-bubble">${htmlContent}</div>`;
   box.appendChild(row);
   scrollChatToBottom();
   return row;
@@ -114,9 +108,8 @@ function appendTypingBubble() {
   );
 }
 
-function setComposerMode(modeHint, showNextChip = false) {
-  document.getElementById("chatModeHint").textContent = modeHint;
-  document.getElementById("quickNextStageChip").classList.toggle("hidden", !showNextChip);
+function setComposerMode(hint) {
+  document.getElementById("chatModeHint").textContent = hint;
 }
 
 function switchTab(tabName) {
@@ -160,17 +153,17 @@ function renderDna(profile, feedbackEvents) {
     const numeric = causes.filter((id) => typeof id === "number" && evMap.has(id));
     if (numeric.length > 0) {
       const lastTag = evMap.get(numeric[numeric.length - 1]).tag;
-      return `Changed because you tapped '${lastTag}' (${numeric.map((i) => "#" + i).join(", ")})`;
+      return `Changed: '${lastTag}' (${numeric.map((i) => "#" + i).join(", ")})`;
     }
-    if (causes.includes("manual_edit")) return "Edited manually by you";
-    if (causes.includes("intake")) return "Set during intake";
+    if (causes.includes("manual_edit")) return "Edited manually";
+    if (causes.includes("intake")) return "Set in intake";
     return fallback;
   }
 
   const lenMap = { short: 22, medium: 55, long: 92 };
   document.getElementById("dnaValLength").textContent = profile.answer_length;
   document.getElementById("dnaFillLength").style.width = `${lenMap[profile.answer_length] || 55}%`;
-  document.getElementById("dnaWhyLength").textContent = describeCause("answer_length", "Default balanced length");
+  document.getElementById("dnaWhyLength").textContent = describeCause("answer_length", "Default length");
 
   const diff = Number(profile.difficulty || 2);
   document.getElementById("dnaValDifficulty").textContent = `${diff} / 5`;
@@ -185,7 +178,7 @@ function renderDna(profile, feedbackEvents) {
   const paceMap = { slow: 24, normal: 55, fast: 90 };
   document.getElementById("dnaValPace").textContent = profile.pace;
   document.getElementById("dnaFillPace").style.width = `${paceMap[profile.pace] || 55}%`;
-  document.getElementById("dnaWhyPace").textContent = describeCause("pace", "Normal steady pace");
+  document.getElementById("dnaWhyPace").textContent = describeCause("pace", "Normal pace");
 
   document.getElementById("editLength").value = profile.answer_length;
   document.getElementById("editDifficulty").value = diff;
@@ -194,13 +187,13 @@ function renderDna(profile, feedbackEvents) {
 
   const known = profile.known_answers || {};
   const askedCount = (known.asked_question_ids || []).length;
-  const weakList = (profile.weak_topics || []).join(", ") || "Evaluating...";
+  const weakList = (profile.weak_topics || []).join(", ") || "Not measured yet";
   const items = [
-    ["Target role", known.target_role || "Not set yet"],
-    ["Days left", known.days_left ? `${known.days_left} days` : "Not set yet"],
-    ["Initial weak spot", known.weakest_area || "Not set yet"],
-    ["Measured weak topics", weakList],
-    ["Questions practiced", `${askedCount} completed`],
+    ["Target role", known.target_role || "Not set"],
+    ["Days left", known.days_left ? `${known.days_left} days` : "Not set"],
+    ["Weakest area", known.weakest_area || "Not set"],
+    ["Measured focus", weakList],
+    ["Practiced", `${askedCount} question${askedCount === 1 ? "" : "s"}`],
   ];
   document.getElementById("memoryList").innerHTML = items
     .map(([k, v]) => `<li><span class="muted-text">${k}</span><strong>${escapeHtml(String(v))}</strong></li>`)
@@ -226,10 +219,7 @@ function renderStepper(data) {
     .join("");
 
   stepperEl.querySelectorAll(".step-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const st = Number(btn.dataset.stage);
-      loadStageQuestion(st);
-    });
+    btn.addEventListener("click", () => loadStageQuestion(Number(btn.dataset.stage)));
   });
 }
 
@@ -374,10 +364,7 @@ async function runIntakeCheckInChat(message) {
 
       row.querySelector(".build-roadmap-btn").addEventListener("click", () => submitIntakeFromChat(row));
     } else {
-      appendMessage(
-        "coach",
-        `<p class="bubble-title">${escapeHtml(res.coach_message)}</p>${skippedHtml}`
-      );
+      appendMessage("coach", `<p class="bubble-title">${escapeHtml(res.coach_message)}</p>${skippedHtml}`);
       await loadStageQuestion(1);
     }
   } catch (err) {
@@ -423,11 +410,8 @@ async function loadStageQuestion(stageNo) {
   state.currentQuestion = data.question;
   state.awaitingAnswer = true;
 
-  if (state.appState) {
-    renderStepper(state.appState);
-  }
-
-  setComposerMode(`Answering Stage ${data.stage} (${data.stage_info.name}) — type your interview answer below`, false);
+  if (state.appState) renderStepper(state.appState);
+  setComposerMode(`Stage ${data.stage} (${data.stage_info.name}): type your interview answer below and press Enter`);
 
   const row = appendMessage(
     "coach",
@@ -453,9 +437,7 @@ async function loadStageQuestion(stageNo) {
 }
 
 async function submitAnswerInChat(answerText) {
-  if (!state.currentQuestion) {
-    await loadStageQuestion(state.currentStage);
-  }
+  if (!state.currentQuestion) await loadStageQuestion(state.currentStage);
   const typing = appendTypingBubble();
   try {
     const res = await api("/api/stage/answer", {
@@ -496,15 +478,15 @@ async function submitAnswerInChat(answerText) {
           <span class="badge badge-muted">Difficulty ${snap.difficulty || 2}/5</span>
           <span class="badge badge-muted">${escapeHtml(snap.explanation_style || "theory-first")}</span>
         </div>
-        <div class="rubric-grid">${rubricHtml}</div>
+        <div class="rubric-strip">${rubricHtml}</div>
         <div class="coach-reply-box">${escapeHtml(ev.coach_reply)}</div>
-        <div class="tip-box">Improvement tip: ${escapeHtml(ev.tip)}</div>
+        <div class="tip-box">💡 Tip: ${escapeHtml(ev.tip)}</div>
         <div class="feedback-bar">
           <div class="feedback-top">
-            <span class="feedback-label">How did that coaching feel? (Adapts Learner DNA live)</span>
-            <div class="thumb-group">
+            <span class="feedback-label">Rate this feedback to train your Learner DNA:</span>
+            <div>
               <button class="chip fb-chip" data-sentiment="up" data-tag="Loved it" type="button">👍 Helpful</button>
-              <button class="chip fb-chip" data-sentiment="down" data-tag="Too long" type="button">👎 Needs tweak</button>
+              <button class="chip fb-chip" data-sentiment="down" data-tag="Too long" type="button">👎 Tweak</button>
             </div>
           </div>
           <div class="feedback-chips">
@@ -514,12 +496,11 @@ async function submitAnswerInChat(answerText) {
             <button class="chip fb-chip" data-tag="Too hard" type="button">Too hard</button>
             <button class="chip fb-chip" data-tag="Need an example" type="button">Need an example</button>
             <button class="chip fb-chip" data-tag="Too fast" type="button">Too fast</button>
-            <button class="chip fb-chip" data-tag="Loved it" type="button">Loved it</button>
           </div>
           <div class="feedback-note-row">
             <input type="text" class="fb-note-input" maxlength="300" placeholder="Optional note..." />
             <button class="btn btn-success btn-sm next-stage-btn" type="button">${
-              hasMoreStages ? `Next: Stage ${nextStageNo} →` : "Practice Another Mock →"
+              hasMoreStages ? `Next: Stage ${nextStageNo} →` : "Practice Mock Again →"
             }</button>
           </div>
           <div class="feedback-ack hidden"></div>
@@ -542,9 +523,8 @@ async function submitAnswerInChat(answerText) {
 
     setComposerMode(
       hasMoreStages
-        ? `Rate feedback above or click Next Stage (${nextStageNo}) — or ask another question`
-        : "Completed all 5 stages! Check Session Diff, Progress, or start a New Session.",
-      hasMoreStages
+        ? `Tap feedback above or click Next: Stage ${nextStageNo} →`
+        : "All 5 stages complete! Explore Session Diff, Progress, or start a New Session."
     );
     await refreshState();
   } catch (err) {
@@ -565,19 +545,20 @@ async function sendFeedback(tag, sentiment = "", note = "", ackEl = null, stageN
   });
   const msg =
     res.changes && res.changes.length > 0
-      ? `Profile updated: ${res.changes.map((c) => `${c.key}: ${c.from} → ${c.to} (${c.reason})`).join("; ")}`
-      : `Recorded feedback '${tag}' (event #${res.event.id}).`;
+      ? `Updated DNA: ${res.changes.map((c) => `${c.key} → ${c.to} (${c.reason})`).join("; ")}`
+      : `Recorded '${tag}' (event #${res.event.id}).`;
   if (ackEl) {
     ackEl.textContent = msg;
     ackEl.classList.remove("hidden");
   }
-  showToast(res.changes && res.changes.length > 0 ? `Learner DNA updated (${res.changes[0].key} → ${res.changes[0].to})` : `Recorded '${tag}'`);
+  showToast(res.changes && res.changes.length > 0 ? `DNA updated (${res.changes[0].key} → ${res.changes[0].to})` : `Recorded '${tag}'`);
   await refreshState();
 }
 
 async function loadDiff() {
   const qid = document.getElementById("diffQuestionSelect").value || "q10";
   const d = await api(`/api/diff?question_id=${encodeURIComponent(qid)}`);
+  document.getElementById("diffEmptyNotice").classList.toggle("hidden", Boolean(d.has_live_comparison));
   document.getElementById("diffQuestionText").textContent = `Benchmark Question (${d.question.topic}): "${d.question.question}"`;
 
   const metrics = [
@@ -628,7 +609,7 @@ async function loadProgress() {
   const lengthWrap = document.getElementById("lengthChartWrap");
 
   if (sessions.length === 0) {
-    rubricWrap.innerHTML = `<p class="muted-text">Answer a stage question or click "Play 5 sessions" to plot score trends.</p>`;
+    rubricWrap.innerHTML = `<p class="muted-text">Answer a question or click "▶ Play 5 Sessions" to view charts.</p>`;
     lengthWrap.innerHTML = `<p class="muted-text">Coach response word counts will appear here.</p>`;
     return;
   }
@@ -649,18 +630,15 @@ async function loadProgress() {
 }
 
 function renderSvgLineChart(points, maxY, color, unit) {
-  const w = 360;
-  const h = 165;
-  const pad = 28;
-  const plotW = w - pad * 2;
-  const plotH = h - pad * 2;
+  const w = 360, h = 165, pad = 28;
+  const plotW = w - pad * 2, plotH = h - pad * 2;
   const stepX = points.length > 1 ? plotW / (points.length - 1) : 0;
 
-  const coords = points.map((p, idx) => {
-    const x = points.length === 1 ? w / 2 : pad + idx * stepX;
-    const y = pad + plotH - (Math.min(maxY, p.val) / maxY) * plotH;
-    return { x, y, ...p };
-  });
+  const coords = points.map((p, idx) => ({
+    x: points.length === 1 ? w / 2 : pad + idx * stepX,
+    y: pad + plotH - (Math.min(maxY, p.val) / maxY) * plotH,
+    ...p,
+  }));
 
   const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   const dots = coords
@@ -683,11 +661,8 @@ function renderSvgLineChart(points, maxY, color, unit) {
 }
 
 function renderSvgBarChart(points, maxY, color, unit) {
-  const w = 360;
-  const h = 165;
-  const pad = 28;
-  const plotW = w - pad * 2;
-  const plotH = h - pad * 2;
+  const w = 360, h = 165, pad = 28;
+  const plotW = w - pad * 2, plotH = h - pad * 2;
   const barSlot = plotW / points.length;
   const barW = Math.min(38, barSlot * 0.6);
 
@@ -775,12 +750,57 @@ function renderRequirements() {
 function resetChatGreeting(data) {
   document.getElementById("chatMessages").innerHTML = "";
   state.awaitingAnswer = false;
-  appendMessage(
+  const row = appendMessage(
     "coach",
-    `<p class="bubble-title">Hi ${escapeHtml(data.student.first_name)}! I'm PrepPilot, your placement interview coach.</p>
-     <p class="muted-text">Ask me something like <em>"help me prepare for interviews"</em> (I'll ask before assuming), or click any stage above to jump right into practice.</p>`
+    `
+      <p class="bubble-title">Hi ${escapeHtml(data.student.first_name)}! I'm PrepPilot, your placement interview coach.</p>
+      <p class="muted-text">Choose how you want to start, or type any message below:</p>
+      <div class="starter-grid">
+        <button type="button" class="starter-btn" data-action="vague">
+          <strong>💬 "Help me prepare for interviews"</strong>
+          <span>I'll ask 3 quick questions before assuming anything</span>
+        </button>
+        <button type="button" class="starter-btn" data-action="stage1">
+          <strong>🎯 Jump straight to Stage 1 (Self-introduction)</strong>
+          <span>Practice answering &amp; get 4-point rubric feedback</span>
+        </button>
+        <button type="button" class="starter-btn" data-action="sim">
+          <strong>⚡ Play 5-Session Demo (Arun)</strong>
+          <span>Watch Learner DNA adapt from Session 1 to Session 5</span>
+        </button>
+      </div>
+    `
   );
-  setComposerMode("Coach mode: Type 'help me prepare for interviews' or start Stage 1", false);
+
+  row.querySelector('[data-action="vague"]').addEventListener("click", () => {
+    handleUserChatSend("help me prepare for interviews");
+  });
+  row.querySelector('[data-action="stage1"]').addEventListener("click", () => {
+    loadStageQuestion(1);
+  });
+  row.querySelector('[data-action="sim"]').addEventListener("click", () => {
+    document.getElementById("playSimBtn").click();
+  });
+
+  setComposerMode("Ready — pick a starter card above or type your own message");
+}
+
+async function runSimulator() {
+  const btn = document.getElementById("playSimBtn");
+  btn.disabled = true;
+  btn.textContent = "Playing...";
+  try {
+    const data = await api("/api/simulator/run", {
+      method: "POST",
+      body: JSON.stringify({ use_live_ai: useLiveAi() }),
+    });
+    applyState(data);
+    switchTab("diff");
+    showToast("Arun completed 5 sessions — showing Session Diff");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "▶ Play 5 Sessions";
+  }
 }
 
 async function init() {
@@ -795,7 +815,7 @@ async function init() {
     });
     e.target.value = res.student.first_name;
     document.getElementById("welcomeText").textContent = res.welcome_banner;
-    showToast(`Saved student name: ${res.student.first_name}`);
+    showToast(`Saved name: ${res.student.first_name}`);
   });
 
   document.getElementById("newSessionBtn").addEventListener("click", async () => {
@@ -805,23 +825,6 @@ async function init() {
     appendMessage("coach", `<p class="bubble-title">${escapeHtml(data.welcome_banner)}</p>`);
     await runIntakeCheckInChat("help me prepare for interviews");
     showToast(`Started Session ${data.session.session_no}`);
-  });
-
-  document.getElementById("quickVagueBtn").addEventListener("click", () => {
-    handleUserChatSend("help me prepare for interviews");
-  });
-
-  document.getElementById("loadQuestionBtn").addEventListener("click", () => {
-    loadStageQuestion(state.currentStage);
-  });
-
-  document.querySelectorAll(".quick-prompt-chip").forEach((chip) => {
-    chip.addEventListener("click", () => handleUserChatSend(chip.dataset.msg));
-  });
-
-  document.getElementById("quickNextStageChip").addEventListener("click", () => {
-    const next = Math.min(5, state.currentStage + 1);
-    loadStageQuestion(next);
   });
 
   const chatInput = document.getElementById("chatInput");
@@ -854,33 +857,18 @@ async function init() {
       }),
     });
     document.getElementById("profileEditForm").classList.add("hidden");
-    showToast("Profile updated manually");
+    showToast("Profile updated");
     await refreshState();
   });
 
   document.getElementById("resetProfileBtn").addEventListener("click", async () => {
     await api("/api/profile/reset", { method: "POST" });
-    showToast("Learner profile reset to defaults");
+    showToast("Learner profile reset");
     await refreshState();
   });
 
-  document.getElementById("playSimBtn").addEventListener("click", async () => {
-    const btn = document.getElementById("playSimBtn");
-    btn.disabled = true;
-    btn.textContent = "Playing 5 sessions...";
-    try {
-      const data = await api("/api/simulator/run", {
-        method: "POST",
-        body: JSON.stringify({ use_live_ai: useLiveAi() }),
-      });
-      applyState(data);
-      switchTab("diff");
-      showToast("Arun completed 5 sessions — opening Session Diff");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Play 5 sessions";
-    }
-  });
+  document.getElementById("playSimBtn").addEventListener("click", runSimulator);
+  document.getElementById("diffRunSimBtn").addEventListener("click", runSimulator);
 
   document.getElementById("resetDemoBtn").addEventListener("click", async () => {
     const data = await api("/api/simulator/reset", { method: "POST" });
