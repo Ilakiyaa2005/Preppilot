@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrepPilot — Adaptive Placement Interview Coach</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect width="24" height="24" rx="7" fill="#4f46e5" />
+            <path d="M12 5L17.5 17.5L12 14.5L6.5 17.5L12 5Z" fill="#ffffff" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">PrepPilot</span>
+          <span class="brand-sub">Placement Sidekick</span>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <div class="pill pill-student" title="Only first name is stored">
+          <span class="pill-label">Student</span>
+          <input id="studentNameInput" type="text" maxlength="30" value="Student" aria-label="Student first name" />
+        </div>
+        <div class="pill pill-session" id="sessionPill">Session 1</div>
+        <button class="btn btn-ghost btn-sm" id="newSessionBtn" type="button" title="Start next session and see memory skipping">+ New Session</button>
+        <div class="badge badge-offline" id="modeBadge">Offline mode</div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="toggle-wrap" title="Use live Gemini API when GEMINI_API_KEY is configured">
+          <input type="checkbox" id="liveAiToggle" />
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">Use live AI</span>
+        </label>
+        <button class="btn btn-primary" id="playSimBtn" type="button">Play 5 sessions</button>
+        <button class="btn btn-outline" id="resetDemoBtn" type="button">Reset demo</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="welcome-banner" id="welcomeBanner" aria-live="polite">
+      <div class="welcome-dot"></div>
+      <div id="welcomeText">Welcome, Student. Tell me your target role and timeline, and we will build your 5-stage prep plan.</div>
+    </section>
+
+    <div class="workspace-grid">
+      <!-- LEFT: TABS + MAIN WORKSPACE -->
+      <section class="main-panel">
+        <nav class="tabs" role="tablist" aria-label="PrepPilot sections">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="coach" id="tab-coach">Coach</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="roadmap" id="tab-roadmap">Roadmap</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="diff" id="tab-diff">Session Diff</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="progress" id="tab-progress">Progress</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="proof" id="tab-proof">Proof</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="requirements" id="tab-requirements">Requirements</button>
+        </nav>
+
+        <!-- TAB 1: COACH -->
+        <div class="tab-panel active" id="panel-coach" role="tabpanel" aria-labelledby="tab-coach">
+          <!-- 5-Stage Progress Stepper -->
+          <div class="card stepper-card">
+            <div class="card-header-row">
+              <h2 class="card-title">5-Stage Placement Journey</h2>
+              <span class="muted-text" id="stageProgressLabel">Stage 1 of 5</span>
+            </div>
+            <div class="stepper" id="stageStepper"></div>
+          </div>
+
+          <!-- Ask Before Assuming / Intake -->
+          <div class="card" id="intakeCard">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Start or Ask the Coach</h2>
+                <p class="card-sub">Try a vague request like <em>"help me prepare for interviews"</em> — PrepPilot asks before assuming and skips what it already remembers.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="quickVagueBtn" type="button">Try vague prompt</button>
+            </div>
+
+            <div class="intake-chat-row">
+              <input id="intakeMessageInput" type="text" maxlength="600" placeholder="Type your goal (e.g. help me prepare for interviews)..." value="help me prepare for interviews" />
+              <button class="btn btn-primary" id="checkIntakeBtn" type="button">Ask Coach</button>
+            </div>
+
+            <div class="skipped-banner hidden" id="skippedBanner"></div>
+
+            <div class="intake-questions hidden" id="intakeQuestionsWrap">
+              <div id="intakeQuestionsList"></div>
+              <div class="intake-submit-row">
+                <button class="btn btn-primary" id="submitIntakeBtn" type="button">Build 5-Stage Roadmap</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Active Stage Practice Card -->
+          <div class="card" id="stagePracticeCard">
+            <div class="card-header-row">
+              <div>
+                <span class="stage-pill" id="activeStageBadge">Stage 1 · Self-introduction</span>
+                <h2 class="card-title mt-4" id="questionTopicTitle">Ready for your question</h2>
+              </div>
+              <div class="question-meta">
+                <span class="diff-pill" id="questionDiffPill">Difficulty 2/5</span>
+                <button class="btn btn-outline btn-sm" id="loadQuestionBtn" type="button">Load Stage Question</button>
+              </div>
+            </div>
+
+            <div class="question-box" id="questionBox">
+              <p class="question-text" id="questionText">Loading question from bank...</p>
+              <div class="question-actions">
+                <button class="btn btn-ghost btn-sm" id="hintToggleBtn" type="button">Show hint</button>
+              </div>
+              <div class="hint-box hidden" id="hintBox"></div>
+            </div>
+
+            <div class="answer-composer">
+              <label for="answerInput" class="field-label">Your interview answer</label>
+              <textarea id="answerInput" rows="4" maxlength="1200" placeholder="Write your answer as if speaking to an interviewer..."></textarea>
+              <div class="composer-footer">
+                <span class="muted-text" id="charCountLabel">0 / 1200 chars</span>
+                <button class="btn btn-primary" id="submitAnswerBtn" type="button">Submit Answer</button>
+              </div>
+            </div>
+
+            <div class="skeleton hidden" id="evalSkeleton">
+              <div class="skeleton-line w-60"></div>
+              <div class="skeleton-line w-90"></div>
+              <div class="skeleton-line w-75"></div>
+            </div>
+
+            <!-- Evaluation Result -->
+            <div class="eval-result hidden" id="evalResult">
+              <div class="eval-header">
+                <h3 class="section-subtitle">4-Point Rubric &amp; Coach Feedback</h3>
+                <div class="eval-badges" id="evalAdaptBadges"></div>
+              </div>
+              <div class="rubric-grid" id="rubricGrid"></div>
+              <div class="coach-reply-box" id="coachReplyBox"></div>
+              <div class="tip-box" id="tipBox"></div>
+
+              <!-- Feedback Bar -->
+              <div class="feedback-bar" id="feedbackBar">
+                <div class="feedback-top">
+                  <span class="feedback-label">How did that coaching feel?</span>
+                  <div class="thumb-group">
+                    <button class="chip chip-thumb" data-sentiment="up" data-tag="Loved it" type="button">👍 Helpful</button>
+                    <button class="chip chip-thumb" data-sentiment="down" data-tag="Too long" type="button">👎 Needs tweak</button>
+                  </div>
+                </div>
+                <div class="feedback-chips" id="feedbackChips">
+                  <button class="chip" data-tag="Too long" type="button">Too long</button>
+                  <button class="chip" data-tag="Too short" type="button">Too short</button>
+                  <button class="chip" data-tag="Too easy" type="button">Too easy</button>
+                  <button class="chip" data-tag="Too hard" type="button">Too hard</button>
+                  <button class="chip" data-tag="Need an example" type="button">Need an example</button>
+                  <button class="chip" data-tag="Too fast" type="button">Too fast</button>
+                  <button class="chip" data-tag="Loved it" type="button">Loved it</button>
+                </div>
+                <div class="feedback-note-row">
+                  <input id="feedbackNoteInput" type="text" maxlength="300" placeholder="Optional note for the coach (stored as data)..." />
+                  <button class="btn btn-success" id="nextStageBtn" type="button">Next Stage →</button>
+                </div>
+                <div class="feedback-ack hidden" id="feedbackAck"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: ROADMAP -->
+        <div class="tab-panel" id="panel-roadmap" role="tabpanel" aria-labelledby="tab-roadmap">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Placement Prep Roadmap</h2>
+                <p class="card-sub" id="roadmapSummary">Personalized 5-stage plan and daily schedule.</p>
+              </div>
+              <div class="export-actions">
+                <a class="btn btn-outline" href="/api/export/ics" download="preppilot-roadmap.ics">Download .ics Calendar</a>
+                <a class="btn btn-outline" href="/api/export/markdown" download="preppilot-notes.md">Export .md Notes</a>
+              </div>
+            </div>
+
+            <div class="roadmap-stages" id="roadmapStages"></div>
+
+            <h3 class="section-subtitle mt-16">Day-by-Day Study Schedule</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Date</th>
+                    <th>Stage</th>
+                    <th>Focus</th>
+                    <th>Daily Task</th>
+                    <th>Mins</th>
+                  </tr>
+                </thead>
+                <tbody id="roadmapDailyBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SESSION DIFF -->
+        <div class="tab-panel" id="panel-diff" role="tabpanel" aria-labelledby="tab-diff">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Session 1 vs Session 5 — Same Question Diff</h2>
+                <p class="card-sub">Proof that feedback visibly changes how PrepPilot coaches on the exact same question.</p>
+              </div>
+              <div class="diff-controls">
+                <select id="diffQuestionSelect" aria-label="Select benchmark question">
+                  <option value="q10">Q10 · Hash map collisions (Tech)</option>
+                  <option value="q01">Q01 · Self-introduction</option>
+                  <option value="q17">Q17 · Hardest bug (Projects)</option>
+                  <option value="q25">Q25 · Team conflict (HR)</option>
+                  <option value="q33">Q33 · Two-sum (Mock)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="diff-question-banner" id="diffQuestionText"></div>
+
+            <div class="diff-metrics-grid" id="diffMetricsGrid"></div>
+
+            <div class="diff-columns">
+              <div class="diff-col diff-col-before">
+                <div class="diff-col-head">
+                  <span class="badge badge-muted">Session 1 · Baseline</span>
+                  <span class="muted-text" id="diffS1Meta"></span>
+                </div>
+                <p class="diff-reply" id="diffS1Reply"></p>
+              </div>
+              <div class="diff-col diff-col-after">
+                <div class="diff-col-head">
+                  <span class="badge badge-indigo">Session 5 · Adapted</span>
+                  <span class="muted-text" id="diffS5Meta"></span>
+                </div>
+                <p class="diff-reply" id="diffS5Reply"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: PROGRESS -->
+        <div class="tab-panel" id="panel-progress" role="tabpanel" aria-labelledby="tab-progress">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Progress Across Sessions</h2>
+                <p class="card-sub">Rubric score growth and coach response adaptation over time.</p>
+              </div>
+            </div>
+            <div class="charts-grid" id="chartsGrid">
+              <div class="chart-card">
+                <h3 class="section-subtitle">Average Rubric Score (1–4)</h3>
+                <div id="rubricChartWrap" class="chart-svg-wrap"></div>
+              </div>
+              <div class="chart-card">
+                <h3 class="section-subtitle">Coach Response Length (words)</h3>
+                <div id="lengthChartWrap" class="chart-svg-wrap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: PROOF -->
+        <div class="tab-panel" id="panel-proof" role="tabpanel" aria-labelledby="tab-proof">
+          <div class="card">
+            <h2 class="card-title">Feedback → Profile Change Ledger</h2>
+            <p class="card-sub">Every adaptation is deterministic, bounded, and linked to the exact event IDs that caused it.</p>
+            <div class="table-wrap mt-12">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Profile Key</th>
+                    <th>Current Value</th>
+                    <th>Trigger Tags</th>
+                    <th>Cause Event IDs</th>
+                  </tr>
+                </thead>
+                <tbody id="ledgerBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <h2 class="card-title">Live Agent Event Log</h2>
+            <p class="card-sub">Every tool call, intake check, safety guard, and profile mutation.</p>
+            <div class="event-log-list" id="eventLogList"></div>
+          </div>
+
+          <div class="card mt-16">
+            <h2 class="card-title">Automated Test Suite Summary</h2>
+            <pre class="test-summary-pre" id="testSummaryPre">Run pytest to populate docs/test_results.txt.</pre>
+          </div>
+        </div>
+
+        <!-- TAB 6: REQUIREMENTS -->
+        <div class="tab-panel" id="panel-requirements" role="tabpanel" aria-labelledby="tab-requirements">
+          <div class="card">
+            <h2 class="card-title">Hackathon Judge Checklist</h2>
+            <p class="card-sub">Verify every Track 2 Sidekick requirement live in one click.</p>
+            <div class="req-list" id="requirementsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT SIDEBAR: LEARNER DNA + MEMORY -->
+      <aside class="sidebar-panel">
+        <div class="card dna-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="card-title">Learner DNA</h2>
+              <p class="card-sub">Live profile adapting from your feedback</p>
+            </div>
+            <span class="badge badge-indigo">Live</span>
+          </div>
+
+          <div class="dna-sliders" id="dnaSliders">
+            <div class="dna-item" data-key="answer_length">
+              <div class="dna-row">
+                <span class="dna-label">Answer length</span>
+                <span class="dna-val" id="dnaValLength">medium</span>
+              </div>
+              <div class="dna-track"><div class="dna-fill" id="dnaFillLength" style="width: 55%"></div></div>
+              <div class="dna-scale"><span>short</span><span>medium</span><span>long</span></div>
+              <div class="dna-why" id="dnaWhyLength">Default setting</div>
+            </div>
+
+            <div class="dna-item" data-key="difficulty">
+              <div class="dna-row">
+                <span class="dna-label">Difficulty</span>
+                <span class="dna-val" id="dnaValDifficulty">2 / 5</span>
+              </div>
+              <div class="dna-track"><div class="dna-fill" id="dnaFillDifficulty" style="width: 40%"></div></div>
+              <div class="dna-scale"><span>1 (Basics)</span><span>3</span><span>5 (Hard)</span></div>
+              <div class="dna-why" id="dnaWhyDifficulty">Default setting</div>
+            </div>
+
+            <div class="dna-item" data-key="explanation_style">
+              <div class="dna-row">
+                <span class="dna-label">Style</span>
+                <span class="dna-val" id="dnaValStyle">theory-first</span>
+              </div>
+              <div class="dna-track"><div class="dna-fill" id="dnaFillStyle" style="width: 28%"></div></div>
+              <div class="dna-scale"><span>theory-first</span><span>example-first</span></div>
+              <div class="dna-why" id="dnaWhyStyle">Default setting</div>
+            </div>
+
+            <div class="dna-item" data-key="pace">
+              <div class="dna-row">
+                <span class="dna-label">Pace</span>
+                <span class="dna-val" id="dnaValPace">normal</span>
+              </div>
+              <div class="dna-track"><div class="dna-fill" id="dnaFillPace" style="width: 55%"></div></div>
+              <div class="dna-scale"><span>slow</span><span>normal</span><span>fast</span></div>
+              <div class="dna-why" id="dnaWhyPace">Default setting</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card memory-card">
+          <div class="card-header-row">
+            <h2 class="card-title">What I know about you</h2>
+            <div class="memory-actions">
+              <button class="btn btn-ghost btn-sm" id="toggleEditProfileBtn" type="button">Edit</button>
+              <button class="btn btn-ghost btn-sm text-danger" id="resetProfileBtn" type="button">Reset</button>
+            </div>
+          </div>
+
+          <ul class="memory-list" id="memoryList"></ul>
+
+          <form class="profile-edit-form hidden" id="profileEditForm">
+            <label class="field-label">Answer length
+              <select id="editLength">
+                <option value="short">short</option>
+                <option value="medium">medium</option>
+                <option value="long">long</option>
+              </select>
+            </label>
+            <label class="field-label">Difficulty (1–5)
+              <input id="editDifficulty" type="number" min="1" max="5" />
+            </label>
+            <label class="field-label">Explanation style
+              <select id="editStyle">
+                <option value="theory-first">theory-first</option>
+                <option value="example-first">example-first</option>
+              </select>
+            </label>
+            <label class="field-label">Pace
+              <select id="editPace">
+                <option value="slow">slow</option>
+                <option value="normal">normal</option>
+                <option value="fast">fast</option>
+              </select>
+            </label>
+            <button class="btn btn-primary btn-sm" type="submit">Save Profile</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
