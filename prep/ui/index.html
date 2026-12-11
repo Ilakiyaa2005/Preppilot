@@ -76,100 +76,37 @@
             <div class="stepper" id="stageStepper"></div>
           </div>
 
-          <!-- Ask Before Assuming / Intake -->
-          <div class="card" id="intakeCard">
-            <div class="card-header-row">
-              <div>
-                <h2 class="card-title">Start or Ask the Coach</h2>
-                <p class="card-sub">Try a vague request like <em>"help me prepare for interviews"</em> — PrepPilot asks before assuming and skips what it already remembers.</p>
-              </div>
-              <button class="btn btn-ghost btn-sm" id="quickVagueBtn" type="button">Try vague prompt</button>
-            </div>
-
-            <div class="intake-chat-row">
-              <input id="intakeMessageInput" type="text" maxlength="600" placeholder="Type your goal (e.g. help me prepare for interviews)..." value="help me prepare for interviews" />
-              <button class="btn btn-primary" id="checkIntakeBtn" type="button">Ask Coach</button>
-            </div>
-
-            <div class="skipped-banner hidden" id="skippedBanner"></div>
-
-            <div class="intake-questions hidden" id="intakeQuestionsWrap">
-              <div id="intakeQuestionsList"></div>
-              <div class="intake-submit-row">
-                <button class="btn btn-primary" id="submitIntakeBtn" type="button">Build 5-Stage Roadmap</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Active Stage Practice Card -->
-          <div class="card" id="stagePracticeCard">
-            <div class="card-header-row">
-              <div>
-                <span class="stage-pill" id="activeStageBadge">Stage 1 · Self-introduction</span>
-                <h2 class="card-title mt-4" id="questionTopicTitle">Ready for your question</h2>
-              </div>
-              <div class="question-meta">
-                <span class="diff-pill" id="questionDiffPill">Difficulty 2/5</span>
-                <button class="btn btn-outline btn-sm" id="loadQuestionBtn" type="button">Load Stage Question</button>
-              </div>
-            </div>
-
-            <div class="question-box" id="questionBox">
-              <p class="question-text" id="questionText">Loading question from bank...</p>
-              <div class="question-actions">
-                <button class="btn btn-ghost btn-sm" id="hintToggleBtn" type="button">Show hint</button>
-              </div>
-              <div class="hint-box hidden" id="hintBox"></div>
-            </div>
-
-            <div class="answer-composer">
-              <label for="answerInput" class="field-label">Your interview answer</label>
-              <textarea id="answerInput" rows="4" maxlength="1200" placeholder="Write your answer as if speaking to an interviewer..."></textarea>
-              <div class="composer-footer">
-                <span class="muted-text" id="charCountLabel">0 / 1200 chars</span>
-                <button class="btn btn-primary" id="submitAnswerBtn" type="button">Submit Answer</button>
-              </div>
-            </div>
-
-            <div class="skeleton hidden" id="evalSkeleton">
-              <div class="skeleton-line w-60"></div>
-              <div class="skeleton-line w-90"></div>
-              <div class="skeleton-line w-75"></div>
-            </div>
-
-            <!-- Evaluation Result -->
-            <div class="eval-result hidden" id="evalResult">
-              <div class="eval-header">
-                <h3 class="section-subtitle">4-Point Rubric &amp; Coach Feedback</h3>
-                <div class="eval-badges" id="evalAdaptBadges"></div>
-              </div>
-              <div class="rubric-grid" id="rubricGrid"></div>
-              <div class="coach-reply-box" id="coachReplyBox"></div>
-              <div class="tip-box" id="tipBox"></div>
-
-              <!-- Feedback Bar -->
-              <div class="feedback-bar" id="feedbackBar">
-                <div class="feedback-top">
-                  <span class="feedback-label">How did that coaching feel?</span>
-                  <div class="thumb-group">
-                    <button class="chip chip-thumb" data-sentiment="up" data-tag="Loved it" type="button">👍 Helpful</button>
-                    <button class="chip chip-thumb" data-sentiment="down" data-tag="Too long" type="button">👎 Needs tweak</button>
-                  </div>
+          <!-- Conversational Chatbot Window -->
+          <div class="card chat-card">
+            <div class="chat-header">
+              <div class="chat-header-left">
+                <div class="coach-avatar" aria-hidden="true">PP</div>
+                <div>
+                  <h2 class="card-title">PrepPilot Coach</h2>
+                  <p class="card-sub" id="chatSubtitle">Asks first · Guides step-by-step · Learns from your feedback</p>
                 </div>
-                <div class="feedback-chips" id="feedbackChips">
-                  <button class="chip" data-tag="Too long" type="button">Too long</button>
-                  <button class="chip" data-tag="Too short" type="button">Too short</button>
-                  <button class="chip" data-tag="Too easy" type="button">Too easy</button>
-                  <button class="chip" data-tag="Too hard" type="button">Too hard</button>
-                  <button class="chip" data-tag="Need an example" type="button">Need an example</button>
-                  <button class="chip" data-tag="Too fast" type="button">Too fast</button>
-                  <button class="chip" data-tag="Loved it" type="button">Loved it</button>
-                </div>
-                <div class="feedback-note-row">
-                  <input id="feedbackNoteInput" type="text" maxlength="300" placeholder="Optional note for the coach (stored as data)..." />
-                  <button class="btn btn-success" id="nextStageBtn" type="button">Next Stage →</button>
-                </div>
-                <div class="feedback-ack hidden" id="feedbackAck"></div>
+              </div>
+              <div class="chat-header-actions">
+                <button class="btn btn-ghost btn-sm" id="quickVagueBtn" type="button">Try vague prompt</button>
+                <button class="btn btn-outline btn-sm" id="loadQuestionBtn" type="button">New Stage Question</button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+
+            <div class="chat-composer">
+              <div class="chat-quick-bar" id="chatQuickBar">
+                <button class="chip quick-prompt-chip" data-msg="help me prepare for interviews" type="button">💬 "help me prepare for interviews"</button>
+                <button class="chip quick-prompt-chip" data-msg="Software role, 14 days left" type="button">⚡ "Software role, 14 days left"</button>
+                <button class="chip hidden" id="quickNextStageChip" type="button">➡️ Next Stage</button>
+              </div>
+              <div class="chat-input-row">
+                <textarea id="chatInput" rows="2" maxlength="1200" placeholder="Message PrepPilot or type your interview answer... (Enter to send, Shift+Enter for newline)"></textarea>
+                <button class="btn btn-primary chat-send-btn" id="chatSendBtn" type="button">Send</button>
+              </div>
+              <div class="chat-input-meta">
+                <span class="muted-text" id="chatModeHint">Coach mode: Ask a question or type your answer</span>
+                <span class="muted-text" id="charCountLabel">0 / 1200</span>
               </div>
             </div>
           </div>

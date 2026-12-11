@@ -28,4 +28,4 @@ tests/test_questioner.py::test_vague_request_triggers_follow_up_questions PASSED
 tests/test_questioner.py::test_known_answers_skip_questions_and_show_message PASSED [ 95%]
 tests/test_simulator.py::test_simulator_runs_end_to_end_and_session5_differs_from_session1 PASSED [100%]
 
-============================= 20 passed in 3.25s ==============================
+============================= 20 passed in 4.08s ==============================

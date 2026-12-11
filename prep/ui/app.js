@@ -4,6 +4,7 @@ const state = {
   appState: null,
   currentQuestion: null,
   currentStage: 1,
+  awaitingAnswer: false,
   intakeSelections: {},
   intakeQuestions: [],
   activeTab: "coach",
@@ -14,13 +15,13 @@ const REQUIREMENTS = [
     title: "1. Ask Before Assuming",
     desc: "Vague requests trigger 3 short follow-up chips + free-text input and skip remembered answers on Session 2+.",
     tab: "coach",
-    action: () => document.getElementById("checkIntakeBtn").focus(),
+    action: () => document.getElementById("chatInput").focus(),
   },
   {
     title: "2. Guide Step by Step (5-Stage Stepper + Rubric)",
     desc: "Walks through Self-introduction, Technical basics, Projects deep-dive, HR questions, and Mock interview with 4-point scoring & hints.",
     tab: "coach",
-    action: () => document.getElementById("stagePracticeCard").scrollIntoView({ behavior: "smooth" }),
+    action: () => document.getElementById("chatMessages").scrollIntoView({ behavior: "smooth" }),
   },
   {
     title: "3. Learn From Feedback + Live Learner DNA",
@@ -64,6 +65,14 @@ async function api(url, options = {}) {
   return res.text();
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -74,6 +83,40 @@ function showToast(msg) {
 
 function useLiveAi() {
   return Boolean(document.getElementById("liveAiToggle").checked);
+}
+
+function scrollChatToBottom() {
+  const box = document.getElementById("chatMessages");
+  box.scrollTop = box.scrollHeight;
+}
+
+function appendMessage(role, htmlContent) {
+  const box = document.getElementById("chatMessages");
+  const row = document.createElement("div");
+  row.className = `chat-row ${role}`;
+  if (role === "coach") {
+    row.innerHTML = `
+      <div class="coach-avatar" aria-hidden="true">PP</div>
+      <div class="chat-bubble">${htmlContent}</div>
+    `;
+  } else {
+    row.innerHTML = `<div class="chat-bubble">${htmlContent}</div>`;
+  }
+  box.appendChild(row);
+  scrollChatToBottom();
+  return row;
+}
+
+function appendTypingBubble() {
+  return appendMessage(
+    "coach",
+    `<div class="typing-dots" aria-label="Coach is thinking"><span></span><span></span><span></span></div>`
+  );
+}
+
+function setComposerMode(modeHint, showNextChip = false) {
+  document.getElementById("chatModeHint").textContent = modeHint;
+  document.getElementById("quickNextStageChip").classList.toggle("hidden", !showNextChip);
 }
 
 function switchTab(tabName) {
@@ -144,13 +187,11 @@ function renderDna(profile, feedbackEvents) {
   document.getElementById("dnaFillPace").style.width = `${paceMap[profile.pace] || 55}%`;
   document.getElementById("dnaWhyPace").textContent = describeCause("pace", "Normal steady pace");
 
-  // Sync manual edit form
   document.getElementById("editLength").value = profile.answer_length;
   document.getElementById("editDifficulty").value = diff;
   document.getElementById("editStyle").value = profile.explanation_style;
   document.getElementById("editPace").value = profile.pace;
 
-  // Memory list
   const known = profile.known_answers || {};
   const askedCount = (known.asked_question_ids || []).length;
   const weakList = (profile.weak_topics || []).join(", ") || "Evaluating...";
@@ -237,64 +278,127 @@ async function refreshState() {
   return data;
 }
 
-async function checkIntake(message) {
-  const res = await api("/api/intake/check", {
-    method: "POST",
-    body: JSON.stringify({ message }),
-  });
-  const skippedEl = document.getElementById("skippedBanner");
-  if (res.skipped_count > 0) {
-    skippedEl.textContent = res.skipped_message;
-    skippedEl.classList.remove("hidden");
-  } else {
-    skippedEl.classList.add("hidden");
+function isVagueMessage(msg) {
+  const clean = msg.trim().toLowerCase();
+  if (state.awaitingAnswer) {
+    return clean === "help me prepare for interviews" || clean === "help me prepare";
   }
+  const vaguePhrases = ["help me prepare", "prepare for interview", "placement prep", "coach me", "i need help"];
+  if (vaguePhrases.some((p) => clean.includes(p))) return true;
+  if (/^(hi|hello|hey|start)\b/.test(clean) && clean.split(/\s+/).length <= 6) return true;
+  return true;
+}
 
-  const wrap = document.getElementById("intakeQuestionsWrap");
-  const list = document.getElementById("intakeQuestionsList");
-  state.intakeQuestions = res.questions || [];
-  state.intakeSelections = {};
+async function handleUserChatSend(rawMessage) {
+  const msg = rawMessage.trim();
+  if (!msg) return;
 
-  if (res.needs_clarification && state.intakeQuestions.length > 0) {
-    wrap.classList.remove("hidden");
-    list.innerHTML = state.intakeQuestions
-      .map(
-        (q) => `
-        <div class="intake-q-block" data-key="${q.key}">
-          <div class="intake-q-title">${escapeHtml(q.prompt)}</div>
-          <div class="chip-row">
-            ${q.chips.map((c) => `<button type="button" class="chip intake-chip" data-key="${q.key}" data-val="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}
-          </div>
-          <input type="text" class="intake-free" data-key="${q.key}" placeholder="Or type your own..." />
-        </div>
-      `
-      )
-      .join("");
+  document.getElementById("chatInput").value = "";
+  document.getElementById("charCountLabel").textContent = "0 / 1200";
+  appendMessage("user", escapeHtml(msg));
 
-    list.querySelectorAll(".intake-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const k = chip.dataset.key;
-        const v = chip.dataset.val;
-        state.intakeSelections[k] = v;
-        list.querySelectorAll(`.intake-chip[data-key="${k}"]`).forEach((c) => c.classList.toggle("selected", c === chip));
-        const inputEl = list.querySelector(`.intake-free[data-key="${k}"]`);
-        if (inputEl) inputEl.value = v;
-      });
-    });
-
-    list.querySelectorAll(".intake-free").forEach((inp) => {
-      inp.addEventListener("input", () => {
-        state.intakeSelections[inp.dataset.key] = inp.value;
-      });
-    });
+  if (isVagueMessage(msg)) {
+    await runIntakeCheckInChat(msg);
   } else {
-    wrap.classList.add("hidden");
-    showToast(res.skipped_count > 0 ? res.skipped_message : "Plan ready!");
-    await loadStageQuestion(1);
+    await submitAnswerInChat(msg);
   }
 }
 
-async function submitIntake() {
+async function runIntakeCheckInChat(message) {
+  const typing = appendTypingBubble();
+  try {
+    const res = await api("/api/intake/check", {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+    typing.remove();
+
+    state.intakeQuestions = res.questions || [];
+    state.intakeSelections = { ...res.extracted_cues };
+
+    const skippedHtml =
+      res.skipped_count > 0
+        ? `<div class="skipped-banner">${escapeHtml(res.skipped_message)}</div>`
+        : "";
+
+    if (res.needs_clarification && state.intakeQuestions.length > 0) {
+      state.awaitingAnswer = false;
+      setComposerMode("Pick quick chips above or type your preferences");
+      const qHtml = state.intakeQuestions
+        .map(
+          (q) => `
+          <div class="intake-q-block" data-key="${q.key}">
+            <div class="intake-q-title">${escapeHtml(q.prompt)}</div>
+            <div class="chip-row">
+              ${q.chips
+                .map(
+                  (c) =>
+                    `<button type="button" class="chip intake-chip" data-key="${q.key}" data-val="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+                )
+                .join("")}
+            </div>
+            <input type="text" class="intake-free" data-key="${q.key}" placeholder="Or type your own..." />
+          </div>
+        `
+        )
+        .join("");
+
+      const row = appendMessage(
+        "coach",
+        `
+          <p class="bubble-title">${escapeHtml(res.coach_message)}</p>
+          ${skippedHtml}
+          <div class="mt-12">${qHtml}</div>
+          <div class="bubble-actions">
+            <button class="btn btn-primary btn-sm build-roadmap-btn" type="button">Build 5-Stage Roadmap →</button>
+          </div>
+        `
+      );
+
+      row.querySelectorAll(".intake-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const k = chip.dataset.key;
+          const v = chip.dataset.val;
+          state.intakeSelections[k] = v;
+          row.querySelectorAll(`.intake-chip[data-key="${k}"]`).forEach((c) => c.classList.toggle("selected", c === chip));
+          const inputEl = row.querySelector(`.intake-free[data-key="${k}"]`);
+          if (inputEl) inputEl.value = v;
+        });
+      });
+
+      row.querySelectorAll(".intake-free").forEach((inp) => {
+        inp.addEventListener("input", () => {
+          state.intakeSelections[inp.dataset.key] = inp.value;
+        });
+      });
+
+      row.querySelector(".build-roadmap-btn").addEventListener("click", () => submitIntakeFromChat(row));
+    } else {
+      appendMessage(
+        "coach",
+        `<p class="bubble-title">${escapeHtml(res.coach_message)}</p>${skippedHtml}`
+      );
+      await loadStageQuestion(1);
+    }
+  } catch (err) {
+    typing.remove();
+    appendMessage("coach", `<span class="text-danger">${escapeHtml(err.message)}</span>`);
+  }
+}
+
+async function submitIntakeFromChat(bubbleRow) {
+  const btn = bubbleRow.querySelector(".build-roadmap-btn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Building plan...";
+  }
+  const summarySelections = Object.entries(state.intakeSelections)
+    .map(([k, v]) => `${k.replace("_", " ")}: ${v}`)
+    .join(" · ");
+  if (summarySelections) {
+    appendMessage("user", escapeHtml(summarySelections));
+  }
+
   const payload = {
     first_name: document.getElementById("studentNameInput").value.trim() || "Student",
     use_live_ai: useLiveAi(),
@@ -304,9 +408,12 @@ async function submitIntake() {
     method: "POST",
     body: JSON.stringify(payload),
   });
-  document.getElementById("intakeQuestionsWrap").classList.add("hidden");
   applyState(data);
-  showToast("5-stage roadmap calibrated!");
+  appendMessage(
+    "coach",
+    `<p class="bubble-title">Roadmap ready for ${escapeHtml(data.roadmap.target_role)} (${data.roadmap.days_left} days)!</p>
+     <p class="muted-text">${escapeHtml(data.roadmap.summary)}</p>`
+  );
   await loadStageQuestion(1);
 }
 
@@ -314,39 +421,42 @@ async function loadStageQuestion(stageNo) {
   state.currentStage = stageNo;
   const data = await api(`/api/stage/question?stage=${stageNo}`);
   state.currentQuestion = data.question;
-
-  document.getElementById("activeStageBadge").textContent = `Stage ${data.stage} · ${data.stage_info.name}`;
-  document.getElementById("questionTopicTitle").textContent = data.question.topic;
-  document.getElementById("questionDiffPill").textContent = `Difficulty ${data.question.difficulty}/5`;
-  document.getElementById("questionText").textContent = data.question.question;
-  document.getElementById("hintBox").textContent = data.question.hint;
-  document.getElementById("hintBox").classList.add("hidden");
-  document.getElementById("hintToggleBtn").textContent = "Show hint";
-  document.getElementById("evalResult").classList.add("hidden");
-  document.getElementById("feedbackAck").classList.add("hidden");
-  document.getElementById("answerInput").value = "";
-  document.getElementById("charCountLabel").textContent = "0 / 1200 chars";
+  state.awaitingAnswer = true;
 
   if (state.appState) {
     renderStepper(state.appState);
   }
+
+  setComposerMode(`Answering Stage ${data.stage} (${data.stage_info.name}) — type your interview answer below`, false);
+
+  const row = appendMessage(
+    "coach",
+    `
+      <div class="bubble-meta">
+        <span class="stage-pill">Stage ${data.stage} · ${escapeHtml(data.stage_info.name)}</span>
+        <span class="diff-pill">${escapeHtml(data.question.topic)} · Difficulty ${data.question.difficulty}/5</span>
+      </div>
+      <p class="bubble-title">${escapeHtml(data.question.question)}</p>
+      <div class="bubble-actions">
+        <button class="btn btn-ghost btn-sm hint-toggle-btn" type="button">💡 Show hint</button>
+      </div>
+      <div class="hint-box hidden">${escapeHtml(data.question.hint)}</div>
+    `
+  );
+
+  const hintBtn = row.querySelector(".hint-toggle-btn");
+  const hintBox = row.querySelector(".hint-box");
+  hintBtn.addEventListener("click", () => {
+    const isHidden = hintBox.classList.toggle("hidden");
+    hintBtn.textContent = isHidden ? "💡 Show hint" : "Hide hint";
+  });
 }
 
-async function submitAnswer() {
-  const answerText = document.getElementById("answerInput").value.trim();
-  if (!answerText) {
-    showToast("Please write a short interview answer first.");
-    return;
-  }
+async function submitAnswerInChat(answerText) {
   if (!state.currentQuestion) {
     await loadStageQuestion(state.currentStage);
   }
-
-  const skel = document.getElementById("evalSkeleton");
-  const evalEl = document.getElementById("evalResult");
-  skel.classList.remove("hidden");
-  evalEl.classList.add("hidden");
-
+  const typing = appendTypingBubble();
   try {
     const res = await api("/api/stage/answer", {
       method: "POST",
@@ -357,17 +467,13 @@ async function submitAnswer() {
         use_live_ai: useLiveAi(),
       }),
     });
+    typing.remove();
+    state.awaitingAnswer = false;
 
     const ev = res.evaluation;
     const snap = ev.profile_snapshot || {};
-    document.getElementById("evalAdaptBadges").innerHTML = `
-      <span class="badge badge-indigo">${escapeHtml(snap.answer_length || "medium")}</span>
-      <span class="badge badge-muted">Difficulty ${snap.difficulty || 2}/5</span>
-      <span class="badge badge-muted">${escapeHtml(snap.explanation_style || "theory-first")}</span>
-    `;
-
     const scores = ev.scores || {};
-    document.getElementById("rubricGrid").innerHTML = ["clarity", "structure", "relevance", "confidence"]
+    const rubricHtml = ["clarity", "structure", "relevance", "confidence"]
       .map((k) => {
         const val = Number(scores[k] || 2);
         return `
@@ -379,38 +485,93 @@ async function submitAnswer() {
       })
       .join("");
 
-    document.getElementById("coachReplyBox").textContent = ev.coach_reply;
-    document.getElementById("tipBox").textContent = `Improvement tip: ${ev.tip}`;
+    const nextStageNo = Math.min(5, state.currentStage + 1);
+    const hasMoreStages = state.currentStage < 5;
 
-    evalEl.classList.remove("hidden");
+    const row = appendMessage(
+      "coach",
+      `
+        <div class="bubble-meta">
+          <span class="badge badge-indigo">${escapeHtml(snap.answer_length || "medium")}</span>
+          <span class="badge badge-muted">Difficulty ${snap.difficulty || 2}/5</span>
+          <span class="badge badge-muted">${escapeHtml(snap.explanation_style || "theory-first")}</span>
+        </div>
+        <div class="rubric-grid">${rubricHtml}</div>
+        <div class="coach-reply-box">${escapeHtml(ev.coach_reply)}</div>
+        <div class="tip-box">Improvement tip: ${escapeHtml(ev.tip)}</div>
+        <div class="feedback-bar">
+          <div class="feedback-top">
+            <span class="feedback-label">How did that coaching feel? (Adapts Learner DNA live)</span>
+            <div class="thumb-group">
+              <button class="chip fb-chip" data-sentiment="up" data-tag="Loved it" type="button">👍 Helpful</button>
+              <button class="chip fb-chip" data-sentiment="down" data-tag="Too long" type="button">👎 Needs tweak</button>
+            </div>
+          </div>
+          <div class="feedback-chips">
+            <button class="chip fb-chip" data-tag="Too long" type="button">Too long</button>
+            <button class="chip fb-chip" data-tag="Too short" type="button">Too short</button>
+            <button class="chip fb-chip" data-tag="Too easy" type="button">Too easy</button>
+            <button class="chip fb-chip" data-tag="Too hard" type="button">Too hard</button>
+            <button class="chip fb-chip" data-tag="Need an example" type="button">Need an example</button>
+            <button class="chip fb-chip" data-tag="Too fast" type="button">Too fast</button>
+            <button class="chip fb-chip" data-tag="Loved it" type="button">Loved it</button>
+          </div>
+          <div class="feedback-note-row">
+            <input type="text" class="fb-note-input" maxlength="300" placeholder="Optional note..." />
+            <button class="btn btn-success btn-sm next-stage-btn" type="button">${
+              hasMoreStages ? `Next: Stage ${nextStageNo} →` : "Practice Another Mock →"
+            }</button>
+          </div>
+          <div class="feedback-ack hidden"></div>
+        </div>
+      `
+    );
+
+    const stageAnswered = state.currentStage;
+    row.querySelectorAll(".fb-chip").forEach((chip) => {
+      chip.addEventListener("click", async () => {
+        const note = row.querySelector(".fb-note-input").value.trim();
+        await sendFeedback(chip.dataset.tag, chip.dataset.sentiment || "", note, row.querySelector(".feedback-ack"), stageAnswered);
+        row.querySelector(".fb-note-input").value = "";
+      });
+    });
+
+    row.querySelector(".next-stage-btn").addEventListener("click", () => {
+      loadStageQuestion(hasMoreStages ? nextStageNo : 5);
+    });
+
+    setComposerMode(
+      hasMoreStages
+        ? `Rate feedback above or click Next Stage (${nextStageNo}) — or ask another question`
+        : "Completed all 5 stages! Check Session Diff, Progress, or start a New Session.",
+      hasMoreStages
+    );
     await refreshState();
-  } finally {
-    skel.classList.add("hidden");
+  } catch (err) {
+    typing.remove();
+    appendMessage("coach", `<span class="text-danger">${escapeHtml(err.message)}</span>`);
   }
 }
 
-async function sendFeedback(tag, sentiment = "") {
-  const note = document.getElementById("feedbackNoteInput").value.trim();
+async function sendFeedback(tag, sentiment = "", note = "", ackEl = null, stageNo = null) {
   const res = await api("/api/feedback", {
     method: "POST",
     body: JSON.stringify({
-      stage: state.currentStage,
+      stage: stageNo || state.currentStage,
       tag,
       sentiment,
       note,
     }),
   });
-  document.getElementById("feedbackNoteInput").value = "";
-  const ack = document.getElementById("feedbackAck");
-  if (res.changes && res.changes.length > 0) {
-    const msg = res.changes.map((c) => `${c.key}: ${c.from} → ${c.to} (${c.reason})`).join("; ");
-    ack.textContent = `Profile updated: ${msg}`;
-    showToast(`Learner DNA updated (${res.changes[0].key} → ${res.changes[0].to})`);
-  } else {
-    ack.textContent = `Recorded feedback '${tag}' (event #${res.event.id}).`;
-    showToast(`Recorded '${tag}'`);
+  const msg =
+    res.changes && res.changes.length > 0
+      ? `Profile updated: ${res.changes.map((c) => `${c.key}: ${c.from} → ${c.to} (${c.reason})`).join("; ")}`
+      : `Recorded feedback '${tag}' (event #${res.event.id}).`;
+  if (ackEl) {
+    ackEl.textContent = msg;
+    ackEl.classList.remove("hidden");
   }
-  ack.classList.remove("hidden");
+  showToast(res.changes && res.changes.length > 0 ? `Learner DNA updated (${res.changes[0].key} → ${res.changes[0].to})` : `Recorded '${tag}'`);
   await refreshState();
 }
 
@@ -585,7 +746,7 @@ async function loadProof() {
     : `<p class="muted-text">No events logged yet.</p>`;
 
   document.getElementById("testSummaryPre").textContent =
-    data.test_results_summary || "Run `pytest -v > docs/test_results.txt` to inspect test results here.";
+    data.test_results_summary || "Run `pytest -v` to inspect test results here.";
 }
 
 function renderRequirements() {
@@ -611,16 +772,18 @@ function renderRequirements() {
   });
 }
 
-function escapeHtml(str) {
-  return String(str)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+function resetChatGreeting(data) {
+  document.getElementById("chatMessages").innerHTML = "";
+  state.awaitingAnswer = false;
+  appendMessage(
+    "coach",
+    `<p class="bubble-title">Hi ${escapeHtml(data.student.first_name)}! I'm PrepPilot, your placement interview coach.</p>
+     <p class="muted-text">Ask me something like <em>"help me prepare for interviews"</em> (I'll ask before assuming), or click any stage above to jump right into practice.</p>`
+  );
+  setComposerMode("Coach mode: Type 'help me prepare for interviews' or start Stage 1", false);
 }
 
 async function init() {
-  // Tabs + keyboard navigation
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.addEventListener("click", () => switchTab(tab.dataset.tab));
   });
@@ -639,49 +802,40 @@ async function init() {
     const data = await api("/api/session/start", { method: "POST" });
     applyState(data);
     switchTab("coach");
-    if (data.intake && data.intake.skipped_count > 0) {
-      const sk = document.getElementById("skippedBanner");
-      sk.textContent = data.intake.skipped_message;
-      sk.classList.remove("hidden");
-    }
+    appendMessage("coach", `<p class="bubble-title">${escapeHtml(data.welcome_banner)}</p>`);
+    await runIntakeCheckInChat("help me prepare for interviews");
     showToast(`Started Session ${data.session.session_no}`);
-    await loadStageQuestion(1);
   });
 
   document.getElementById("quickVagueBtn").addEventListener("click", () => {
-    const inp = document.getElementById("intakeMessageInput");
-    inp.value = "help me prepare for interviews";
-    checkIntake(inp.value);
+    handleUserChatSend("help me prepare for interviews");
   });
 
-  document.getElementById("checkIntakeBtn").addEventListener("click", () => {
-    checkIntake(document.getElementById("intakeMessageInput").value);
+  document.getElementById("loadQuestionBtn").addEventListener("click", () => {
+    loadStageQuestion(state.currentStage);
   });
 
-  document.getElementById("submitIntakeBtn").addEventListener("click", submitIntake);
-  document.getElementById("loadQuestionBtn").addEventListener("click", () => loadStageQuestion(state.currentStage));
-
-  document.getElementById("hintToggleBtn").addEventListener("click", () => {
-    const box = document.getElementById("hintBox");
-    const isHidden = box.classList.toggle("hidden");
-    document.getElementById("hintToggleBtn").textContent = isHidden ? "Show hint" : "Hide hint";
+  document.querySelectorAll(".quick-prompt-chip").forEach((chip) => {
+    chip.addEventListener("click", () => handleUserChatSend(chip.dataset.msg));
   });
 
-  document.getElementById("answerInput").addEventListener("input", (e) => {
-    document.getElementById("charCountLabel").textContent = `${e.target.value.length} / 1200 chars`;
-  });
-
-  document.getElementById("submitAnswerBtn").addEventListener("click", submitAnswer);
-
-  document.getElementById("nextStageBtn").addEventListener("click", () => {
+  document.getElementById("quickNextStageChip").addEventListener("click", () => {
     const next = Math.min(5, state.currentStage + 1);
     loadStageQuestion(next);
   });
 
-  document.querySelectorAll("#feedbackBar .chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      sendFeedback(chip.dataset.tag, chip.dataset.sentiment || "");
-    });
+  const chatInput = document.getElementById("chatInput");
+  chatInput.addEventListener("input", (e) => {
+    document.getElementById("charCountLabel").textContent = `${e.target.value.length} / 1200`;
+  });
+  chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleUserChatSend(chatInput.value);
+    }
+  });
+  document.getElementById("chatSendBtn").addEventListener("click", () => {
+    handleUserChatSend(chatInput.value);
   });
 
   document.getElementById("toggleEditProfileBtn").addEventListener("click", () => {
@@ -731,18 +885,16 @@ async function init() {
   document.getElementById("resetDemoBtn").addEventListener("click", async () => {
     const data = await api("/api/simulator/reset", { method: "POST" });
     applyState(data);
-    document.getElementById("skippedBanner").classList.add("hidden");
-    document.getElementById("intakeQuestionsWrap").classList.add("hidden");
     switchTab("coach");
-    await loadStageQuestion(1);
+    resetChatGreeting(data);
     showToast("Demo reset to Session 1");
   });
 
   document.getElementById("diffQuestionSelect").addEventListener("change", loadDiff);
 
   renderRequirements();
-  await refreshState();
-  await loadStageQuestion(state.currentStage || 1);
+  const data = await refreshState();
+  resetChatGreeting(data);
 }
 
 init().catch((err) => {
