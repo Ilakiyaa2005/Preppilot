@@ -622,7 +622,11 @@ def create_app(db_path: str | Path | None = None, llm_client: LLMClient | None =
         test_results_path = BASE_DIR / "docs" / "test_results.txt"
         test_summary = ""
         if test_results_path.exists():
-            test_summary = test_results_path.read_text(encoding="utf-8")[:4000]
+            raw_bytes = test_results_path.read_bytes()
+            if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+                test_summary = raw_bytes.decode("utf-16", errors="replace")[:4000]
+            else:
+                test_summary = raw_bytes.decode("utf-8-sig", errors="replace")[:4000]
 
         return {
             "event_log": events,

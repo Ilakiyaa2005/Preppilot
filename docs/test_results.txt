@@ -1,0 +1,31 @@
+============================= test session starts =============================
+platform win32 -- Python 3.10.11, pytest-8.0.0, pluggy-1.6.0 -- C:\Users\IlakiyaaMuthumathy\AppData\Local\Programs\Python\Python310\python.exe
+cachedir: .pytest_cache
+rootdir: C:\PrepPilot
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.11.0, cov-4.1.0
+collecting ... collected 20 items
+
+tests/test_api.py::test_full_api_flow_stages_feedback_exports_and_diff PASSED [  5%]
+tests/test_config_and_db.py::test_settings_defaults PASSED               [ 10%]
+tests/test_config_and_db.py::test_sanitization_and_injection_guard PASSED [ 15%]
+tests/test_config_and_db.py::test_db_tables_and_crud PASSED              [ 20%]
+tests/test_evaluator.py::test_evaluator_scores_4_point_rubric_and_ignores_injection PASSED [ 25%]
+tests/test_evaluator.py::test_evaluator_adapts_output_by_profile PASSED  [ 30%]
+tests/test_exports.py::test_ics_export_is_valid_icalendar PASSED         [ 35%]
+tests/test_exports.py::test_markdown_export_contains_weak_areas_and_tips PASSED [ 40%]
+tests/test_llm.py::test_llm_rate_limit_429_falls_back_to_mock_without_crashing PASSED [ 45%]
+tests/test_llm.py::test_llm_cache_reuses_identical_question_and_profile PASSED [ 50%]
+tests/test_planner.py::test_planner_builds_5_stages_in_order_and_daily_plan PASSED [ 55%]
+tests/test_profile.py::test_profile_bounds_enforced PASSED               [ 60%]
+tests/test_profile.py::test_feedback_rules_update_profile_and_store_cause_ids PASSED [ 65%]
+tests/test_profile.py::test_weak_topic_from_lowest_average_rubric PASSED [ 70%]
+tests/test_profile.py::test_manual_edit_and_reset PASSED                 [ 75%]
+tests/test_question_bank.py::test_question_bank_has_40_questions_across_5_stages PASSED [ 80%]
+tests/test_question_bank.py::test_question_bank_search_excludes_ids_and_matches_difficulty PASSED [ 85%]
+tests/test_questioner.py::test_vague_request_triggers_follow_up_questions PASSED [ 90%]
+tests/test_questioner.py::test_known_answers_skip_questions_and_show_message PASSED [ 95%]
+tests/test_simulator.py::test_simulator_runs_end_to_end_and_session5_differs_from_session1 PASSED [100%]
+
+============================= 20 passed in 3.25s ==============================
