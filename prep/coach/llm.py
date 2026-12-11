@@ -312,10 +312,11 @@ class LLMClient:
             )
         else:  # medium
             first = example_block if style_pref == "example-first" else theory_block
-            pace_note = " Pause and check this example before moving on." if pace_pref == "slow" else ""
+            pace_note = " Pause and check this step before moving on." if pace_pref == "slow" else " Keep this structure ready for the next stage."
             coach_reply = (
-                f"Good progress (difficulty {difficulty}/5). {first} "
-                f"Next improvement: {tip}{pace_note}"
+                f"Good progress at difficulty {difficulty}/5 — you covered {matched_kw} expected concepts in your response. "
+                f"{first} "
+                f"To sharpen your answer for placement panelists, focus on this next improvement: {tip}{pace_note}"
             )
 
         return {
